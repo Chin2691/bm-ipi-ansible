@@ -1,0 +1,74 @@
+global
+  log         127.0.0.1 local2
+  chroot      /var/lib/haproxy
+  pidfile     /var/run/haproxy.pid
+  maxconn     4000
+  user        haproxy
+  group       haproxy
+  daemon
+  stats socket /var/lib/haproxy/stats
+
+defaults
+  log                     global
+  mode                    tcp
+  option                  dontlognull
+  option                  redispatch
+  retries                 3
+  timeout queue           1m
+  timeout connect         10s
+  timeout client          1m
+  timeout server          1m
+  timeout check           10s
+  maxconn                 3000
+
+frontend openshift_api
+  bind {{ api_vip }}:6443
+  default_backend openshift_api_be
+  mode tcp
+  option tcplog
+
+backend openshift_api_be
+  mode tcp
+  balance roundrobin
+{% for node in nodes %}
+  server {{ node.name }} {{ node.ip }}:6443 check
+{% endfor %}
+
+frontend openshift_machine_config
+  bind {{ api_vip }}:22623
+  default_backend openshift_machine_config_be
+  mode tcp
+  option tcplog
+
+backend openshift_machine_config_be
+  mode tcp
+  balance roundrobin
+{% for node in nodes %}
+  server {{ node.name }} {{ node.ip }}:22623 check
+{% endfor %}
+
+frontend openshift_ingress_http
+  bind {{ ingress_vip }}:80
+  default_backend openshift_ingress_http_be
+  mode tcp
+  option tcplog
+
+backend openshift_ingress_http_be
+  mode tcp
+  balance roundrobin
+{% for node in nodes + workers %}
+  server {{ node.name }} {{ node.ip }}:80 check
+{% endfor %}
+
+frontend openshift_ingress_https
+  bind {{ ingress_vip }}:443
+  default_backend openshift_ingress_https_be
+  mode tcp
+  option tcplog
+
+backend openshift_ingress_https_be
+  mode tcp
+  balance roundrobin
+{% for node in nodes + workers %}
+  server {{ node.name }} {{ node.ip }}:443 check
+{% endfor %}

@@ -1,0 +1,100 @@
+---
+- name: Check that pull-secret.txt exists
+  ansible.builtin.stat:
+    path: "{{ playbook_dir }}/roles/05-openshift-install/files/pull-secret.txt"
+  register: pull_secret_file
+  failed_when: not pull_secret_file.stat.exists or pull_secret_file.stat.size == 0
+  delegate_to: localhost
+  run_once: true
+  become: false
+  vars:
+    ansible_become: false
+
+- name: Create installation directory
+  ansible.builtin.file:
+    path: "{{ install_dir }}"
+    state: directory
+    mode: '0700'
+
+- name: Download and unarchive openshift-install
+  ansible.builtin.unarchive:
+    src: "{{ ocp_install_url }}"
+    dest: "{{ install_dir }}"
+    extra_opts: [ "openshift-install" ]
+    remote_src: true
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Download and unarchive oc client
+  ansible.builtin.unarchive:
+    src: "{{ ocp_client_url }}"
+    dest: "{{ install_dir }}"
+    extra_opts: [ "oc" ]
+    remote_src: true
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Copy binaries to /usr/local/bin
+  ansible.builtin.copy:
+    src: "{{ install_dir }}/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    remote_src: true
+    mode: '0755'
+  loop:
+    - oc
+    - openshift-install
+
+- name: Copy pull secret to install dir
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/roles/05-openshift-install/files/pull-secret.txt"
+    dest: "{{ install_dir }}/pull-secret.txt"
+    mode: '0600'
+  delegate_to: localhost # Copy from controller to target
+  vars:
+    ansible_become: false
+
+- name: Template install-config.yaml
+  ansible.builtin.template:
+    src: install-config.yaml.j2
+    dest: "{{ install_dir }}/install-config.yaml"
+    mode: '0600'
+  vars:
+    pull_secret_content: "{{ lookup('file', install_dir + '/pull-secret.txt') }}"
+    ssh_key_content: "{{ lookup('file', '/root/.ssh/id_rsa.pub') }}"
+
+- name: (Compact Cluster) Create manifests to make masters schedulable
+  ansible.builtin.command:
+    cmd: >
+      {{ install_dir }}/openshift-install create manifests
+      --dir={{ install_dir }}
+  args:
+    creates: "{{ install_dir }}/manifests"
+  when: compact_cluster
+
+- name: (Compact Cluster) Patch masters to be schedulable
+  ansible.builtin.patch:
+    src: "{{ install_dir }}/manifests/cluster-scheduler-02-config.yml"
+    patch: |
+      - op: replace
+        path: /spec/mastersSchedulable
+        value: true
+    backup: false
+  when: compact_cluster
+
+- name: Run OpenShift installer
+  ansible.builtin.command:
+    cmd: >
+      {{ install_dir }}/openshift-install create cluster
+      --dir={{ install_dir }}
+      --log-level=info
+  args:
+    creates: "{{ install_dir }}/auth/kubeconfig"
+  async: 43200 # 12 hours
+  poll: 60
+  register: ocp_install
+
+- name: Print install status
+  ansible.builtin.debug:
+    msg: "OpenShift installation started. Run 'tail -f {{ install_dir }}/.openshift_install.log' to monitor. Kubeconfig will be in {{ install_dir }}/auth/kubeconfig"

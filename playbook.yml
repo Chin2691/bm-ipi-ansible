@@ -1,0 +1,23 @@
+---
+- name: Deploy OCP IPI on Single KVM Host
+  hosts: localhost
+  gather_facts: false # We will gather in the prep role
+  become: true
+
+  pre_tasks:
+    - name: Install Ansible collections
+      ansible.builtin.command: >
+        ansible-galaxy collection install -r collections/requirements.yml
+      args:
+        warn: false # Hide stdout from galaxy
+      changed_when: false
+      delegate_to: localhost
+      become: false # Run as the user
+      run_once: true
+
+  roles:
+    - 01-host-prep
+    - 02-infra-services
+    - 03-vm-definitions
+    - 04-virtual-bmc
+    - 05-openshift-install

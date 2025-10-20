@@ -1,0 +1,37 @@
+---
+- name: Stop and disable vbmc service for cleanup
+  ansible.builtin.systemd:
+    name: virtualbmc
+    state: stopped
+    enabled: false
+  ignore_errors: true
+
+- name: Clean up all existing vbmc entries
+  ansible.builtin.command: vbmc delete --all
+  register: vbmc_delete
+  changed_when: vbmc_delete.rc == 0
+  failed_when: false # Ignore errors if no vbmcs exist
+
+- name: Add vbmc entry for each node
+  ansible.builtin.command: >
+    vbmc add {{ item.name }}.{{ cluster_domain }}
+    --port {{ item.vbmc_port }}
+    --username {{ vbmc_username }}
+    --password {{ vbmc_password }}
+  loop: "{{ nodes + workers }}"
+  changed_when: true
+
+- name: Start and enable vbmc service
+  ansible.builtin.systemd:
+    name: virtualbmc
+    state: started
+    enabled: true
+
+- name: Wait for vbmc services to be active
+  ansible.builtin.wait_for:
+    port: "{{ item.vbmc_port }}"
+    host: "{{ provisioning_gateway }}"
+    state: started
+    delay: 5
+    timeout: 60
+  loop: "{{ nodes + workers }}"

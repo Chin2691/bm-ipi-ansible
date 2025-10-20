@@ -1,0 +1,12 @@
+# OCP installation artifacts
+/ocp-install-files/
+/{{ install_dir }}/
+
+# Sensitive files
+/roles/05-openshift-install/files/pull-secret.txt
+
+# Ansible and local files
+*.retry
+*.log
+.ansible/
+/collections/

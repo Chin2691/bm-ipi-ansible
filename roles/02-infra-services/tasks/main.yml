@@ -1,0 +1,53 @@
+---
+- name: Create local web directory
+  ansible.builtin.file:
+    path: "{{ local_web_dir }}"
+    state: directory
+    mode: '0755'
+
+- name: Download RHCOS ISO
+  ansible.builtin.get_url:
+    url: "{{ rhcos_image_url }}"
+    dest: "{{ local_web_dir }}/{{ rhcos_iso_name }}"
+    mode: '0644'
+
+- name: Template dnsmasq config
+  ansible.builtin.template:
+    src: dnsmasq.conf.j2
+    dest: "/etc/dnsmasq.d/ocp-provisioning.conf"
+    mode: '0644'
+  notify: Restart dnsmasq
+
+- name: Template haproxy config
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: "/etc/haproxy/haproxy.cfg"
+    mode: '0644'
+  notify: Restart haproxy
+
+- name: Enable and start services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - dnsmasq
+    - haproxy
+    - httpd
+
+- name: Set SELinux boolean for haproxy
+  ansible.posix.seboolean:
+    name: haproxy_connect_any
+    state: true
+    persistent: true
+  ignore_errors: true # Some systems may not have this boolean
+
+handlers:
+  - name: Restart dnsmasq
+    ansible.builtin.systemd:
+      name: dnsmasq
+      state: restarted
+  - name: Restart haproxy
+    ansible.builtin.systemd:
+      name: haproxy
+      state: restarted

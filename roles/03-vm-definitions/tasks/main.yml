@@ -1,0 +1,41 @@
+---
+- name: Create libvirt storage pool directory
+  ansible.builtin.file:
+    path: "{{ libvirt_storage_pool_path }}"
+    state: directory
+    mode: '0755'
+
+- name: Define libvirt storage pool
+  community.libvirt.virt_pool:
+    command: define
+    name: "{{ libvirt_storage_pool }}"
+    xml: "{{ lookup('template', 'storage-pool.xml.j2') }}"
+
+- name: Autostart and start libvirt storage pool
+  community.libvirt.virt_pool:
+    name: "{{ libvirt_storage_pool }}"
+    state: active
+    autostart: true
+
+- name: Create node disks (qcow2)
+  community.libvirt.virt_volume:
+    pool: "{{ libvirt_storage_pool }}"
+    name: "{{ item.name }}.qcow2"
+    capacity: "{{ item.disk_gb }}G"
+    format: qcow2
+  loop: "{{ nodes + workers }}"
+
+- name: Ensure any old VMs are destroyed
+  community.libvirt.virt:
+    name: "{{ item.name }}.{{ cluster_domain }}"
+    state: destroyed
+  loop: "{{ nodes + workers }}"
+  ignore_errors: true # Will fail if VM doesn't exist, which is fine
+
+- name: Define all VMs
+  community.libvirt.virt:
+    command: define
+    xml: "{{ lookup('template', 'vm-template.xml.j2') }}"
+    template_vars:
+      vm: "{{ item }}"
+  loop: "{{ nodes + workers }}"
