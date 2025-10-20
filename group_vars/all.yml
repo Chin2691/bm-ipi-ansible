@@ -1,0 +1,44 @@
+---
+# --- Cluster Definition ---
+cluster_name: "ocp"
+base_domain: "lab.example.com"
+cluster_domain: "{{ cluster_name }}.{{ base_domain }}"
+cluster_version: "4.15" # Specify OCP version
+compact_cluster: true   # Deploy a 3-node compact cluster
+
+# --- Host Server & Networking ---
+# This is the virtual "bare metal" network for VMs
+provisioning_bridge: "ocpbr"
+provisioning_subnet_cidr: "192.168.126.0/24"
+provisioning_gateway: "192.168.126.1"  # Host's IP on the bridge
+provisioning_ip_range_start: "192.168.126.100"
+provisioning_ip_range_end: "192.168.126.200"
+
+# --- Provisioning Services IPs (on the host) ---
+api_vip: "192.168.126.10"
+ingress_vip: "192.168.126.11"
+dns_server_ip: "{{ provisioning_gateway }}"
+
+# --- OCP Binaries & Paths ---
+ocp_client_url: "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable-{{ cluster_version }}/openshift-client-linux.tar.gz"
+ocp_install_url: "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable-{{ cluster_version }}/openshift-install-linux.tar.gz"
+rhcos_image_url: "https://mirror.openshift.com/pub/openshift-v4/dependencies/rhcos/{{ cluster_version }}/latest/rhcos-live.x86_64.iso"
+rhcos_iso_name: "rhcos-live.iso"
+local_web_dir: "/var/www/html/ocp"
+install_dir: "/root/ocp-install-files"
+libvirt_storage_pool: "ocp_pool"
+libvirt_storage_pool_path: "/var/lib/libvirt/images/ocp-pool"
+
+# --- Node Definitions (3-Node Compact) ---
+# Total allocated: 48 vCPU, 144 GB RAM
+nodes:
+  - { name: "master-0", role: "master", ip: "192.168.126.20", mac: "52:54:00:00:01:20", cpu: 16, mem_gb: 48, disk_gb: 150, vbmc_port: 6230 }
+  - { name: "master-1", role: "master", ip: "192.168.126.21", mac: "52:54:00:00:01:21", cpu: 16, mem_gb: 48, disk_gb: 150, vbmc_port: 6231 }
+  - { name: "master-2", role: "master", ip: "192.168.126.22", mac: "52:54:00:00:01:22", cpu: 16, mem_gb: 48, disk_gb: 150, vbmc_port: 6232 }
+
+# Set to empty list for compact cluster
+workers: []
+
+# --- vBMC Settings ---
+vbmc_username: "admin"
+vbmc_password: "password"

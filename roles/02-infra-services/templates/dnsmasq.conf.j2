@@ -1,0 +1,32 @@
+# --- Dnsmasq config for OCP IPI ---
+# Interface to listen on
+interface={{ provisioning_bridge }}
+bind-interfaces
+strict-order
+
+# DHCP
+dhcp-range={{ provisioning_ip_range_start }},{{ provisioning_ip_range_end }},12h
+dhcp-option=option:router,{{ provisioning_gateway }}
+dhcp-option=option:dns-server,{{ provisioning_gateway }}
+
+# DHCP Reservations for nodes
+{% for node in nodes + workers %}
+dhcp-host={{ node.mac }},{{ node.ip }},{{ node.name }}.{{ cluster_domain }}
+{% endfor %}
+
+# --- DNS ---
+# Cluster API
+address=/api.{{ cluster_domain }}/{{ api_vip }}
+address=/api-int.{{ cluster_domain }}/{{ api_vip }}
+
+# Ingress
+address=/.apps.{{ cluster_domain }}/{{ ingress_vip }}
+
+# Node Records
+{% for node in nodes + workers %}
+host-record={{ node.name }}.{{ cluster_domain }},{{ node.ip }}
+{% endfor %}
+
+# Upstream DNS
+server=8.8.8.8
+server=1.1.1.1

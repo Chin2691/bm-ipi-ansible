@@ -1,0 +1,96 @@
+---
+- name: Install prerequisite packages
+  ansible.builtin.dnf:
+    name:
+      - libvirt
+      - qemu-kvm
+      - sushy-tools  # Provides virtualbmc
+      - dnsmasq
+      - haproxy
+      - httpd
+      - firewalld
+      - NetworkManager
+      - tar
+      - gzip
+    state: present
+
+- name: Enable and start libvirtd and firewalld
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - libvirtd
+    - firewalld
+
+- name: Check if root SSH key exists
+  ansible.builtin.stat:
+    path: "/root/.ssh/id_rsa"
+  register: ssh_key_stat
+
+- name: Generate root SSH key pair
+  community.crypto.openssh_keypair:
+    path: "/root/.ssh/id_rsa"
+    owner: root
+    group: root
+    mode: 0600
+  when: not ssh_key_stat.stat.exists
+
+- name: Create provisioning bridge with nmcli
+  community.general.nmcli:
+    conn_name: "{{ provisioning_bridge }}"
+    ifname: "{{ provisioning_bridge }}"
+    type: bridge
+    ip4: "{{ provisioning_gateway }}/{{ provisioning_subnet_cidr.split('/')[1] }}"
+    state: present
+
+- name: Configure firewalld to allow bridge traffic
+  ansible.posix.firewalld:
+    zone: public
+    interface: "{{ provisioning_bridge }}"
+    state: enabled
+    permanent: true
+    immediate: true
+
+- name: Allow services in firewalld
+  ansible.posix.firewalld:
+    zone: public
+    service: "{{ item }}"
+    state: enabled
+    permanent: true
+    immediate: true
+  loop:
+    - dhcp
+    - dns
+    - http
+    - https
+
+- name: Allow API and Ingress ports in firewalld
+  ansible.posix.firewalld:
+    zone: public
+    port: "{{ item }}"
+    state: enabled
+    permanent: true
+    immediate: true
+  loop:
+    - "6443/tcp"   # API
+    - "22623/tcp"  # Machine Config
+    - "80/tcp"     # Ingress HTTP
+    - "443/tcp"    # Ingress HTTPS
+
+- name: Allow vBMC ports in firewalld
+  ansible.posix.firewalld:
+    zone: public
+    port: "{{ item.vbmc_port }}/udp"
+    state: enabled
+    permanent: true
+    immediate: true
+  loop: "{{ nodes + workers }}"
+
+- name: Enable IP forwarding
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    state: present
+    sysctl_file: /etc/sysctl.d/99-ip-forward.conf
+    reload: true
